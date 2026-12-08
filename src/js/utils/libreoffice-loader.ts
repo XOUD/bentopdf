@@ -1,8 +1,9 @@
 /**
  * LibreOffice WASM Converter Wrapper
  *
- * Uses @matbee/libreoffice-converter package for document conversion.
- * Handles progress tracking and provides simpler API.
+ * Uses @matbee/libreoffice-converter/browser for document conversion.
+ * Large WASM payloads can be served from a separate static origin (for example,
+ * a Cloudflare R2 custom domain) to stay within Cloudflare Pages file limits.
  */
 
 import { WorkerBrowserConverter } from '@matbee/libreoffice-converter/browser';
@@ -11,6 +12,9 @@ import type { InputFormat } from '@matbee/libreoffice-converter/browser';
 import { trText } from '../i18n/i18n.js';
 
 const LIBREOFFICE_LOCAL_PATH = import.meta.env.BASE_URL + 'libreoffice-wasm/';
+const LIBREOFFICE_WASM_ASSET_PATH = (
+  import.meta.env.VITE_LIBREOFFICE_WASM_URL || LIBREOFFICE_LOCAL_PATH
+).replace(/\/?$/, '/');
 
 export interface LoadProgress {
   phase: 'loading' | 'initializing' | 'converting' | 'complete' | 'ready';
@@ -20,7 +24,6 @@ export interface LoadProgress {
 
 export type ProgressCallback = (progress: LoadProgress) => void;
 
-// Singleton for converter instance
 let converterInstance: LibreOfficeConverter | null = null;
 
 const GZIP_MAGIC_FIRST = 0x1f;
@@ -57,9 +60,13 @@ export class LibreOfficeConverter {
   private initialized = false;
   private initializing = false;
   private basePath: string;
+  private wasmAssetPath: string;
 
   constructor(basePath?: string) {
     this.basePath = basePath || LIBREOFFICE_LOCAL_PATH;
+    this.wasmAssetPath = basePath
+      ? basePath
+      : LIBREOFFICE_WASM_ASSET_PATH;
   }
 
   async initialize(onProgress?: ProgressCallback): Promise<void> {
@@ -73,7 +80,7 @@ export class LibreOfficeConverter {
     }
 
     this.initializing = true;
-    let progressCallback = onProgress; // Store original callback
+    let progressCallback = onProgress;
 
     try {
       progressCallback?.({
@@ -84,11 +91,11 @@ export class LibreOfficeConverter {
 
       const [sofficeWasmUrl, sofficeDataUrl] = await Promise.all([
         fetchAsDecompressedUrl(
-          `${this.basePath}soffice.wasm.gz`,
+          `${this.wasmAssetPath}soffice.wasm.gz`,
           'application/wasm'
         ),
         fetchAsDecompressedUrl(
-          `${this.basePath}soffice.data.gz`,
+          `${this.wasmAssetPath}soffice.data.gz`,
           'application/octet-stream'
         ),
       ]);
@@ -128,14 +135,12 @@ export class LibreOfficeConverter {
       await this.converter.initialize();
       this.initialized = true;
 
-      // Call completion message
       progressCallback?.({
         phase: 'ready',
         percent: 100,
         message: trText('Conversion engine ready!'),
       });
 
-      // Null out the callback to prevent any late-firing progress updates
       progressCallback = undefined;
     } finally {
       this.initializing = false;
@@ -157,15 +162,14 @@ export class LibreOfficeConverter {
     );
 
     try {
-      console.log(`[LibreOffice] Reading file as ArrayBuffer...`);
+      console.log('[LibreOffice] Reading file as ArrayBuffer...');
       const arrayBuffer = await file.arrayBuffer();
       const uint8Array = new Uint8Array(arrayBuffer);
       console.log(`[LibreOffice] File loaded, ${uint8Array.length} bytes`);
 
-      console.log(`[LibreOffice] Calling converter.convert() with buffer...`);
+      console.log('[LibreOffice] Calling converter.convert() with buffer...');
       const startTime = Date.now();
 
-      // Detect input format - critical for CSV to apply import filters
       const ext = file.name.split('.').pop()?.toLowerCase() || '';
       console.log(`[LibreOffice] Detected format from extension: ${ext}`);
 
@@ -183,12 +187,11 @@ export class LibreOfficeConverter {
         `[LibreOffice] Conversion complete! Duration: ${duration}ms, Size: ${result.data.length} bytes`
       );
 
-      // Create a copy to avoid SharedArrayBuffer type issues
       const data = new Uint8Array(result.data);
       return new Blob([data], { type: result.mimeType });
     } catch (error) {
       console.error(`[LibreOffice] Conversion FAILED for ${file.name}:`, error);
-      console.error(`[LibreOffice] Error details:`, {
+      console.error('[LibreOffice] Error details:', {
         message: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined,
       });
