@@ -40,7 +40,8 @@
     "security:codeql:quick": "codeql database analyze ./codeql-db --format=csv --output=codeql-results.csv --threads=0 codeql/javascript-queries:codeql-suites/javascript-security-extended.qls",
     "security:patterns": "node scripts/security-patterns-check.mjs",
     "security:audit": "npm audit --audit-level=high && npm run lint:security && npm run security:patterns",
-    "prepare": "husky"
+    "prepare": "husky",
+    "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-pages.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

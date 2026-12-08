@@ -1,0 +1,29 @@
+name: Deploy LibreOffice WASM assets to Cloudflare R2
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'public/libreoffice-wasm/soffice.data.gz'
+      - 'public/libreoffice-wasm/soffice.wasm.gz'
+      - '.github/workflows/deploy-r2-assets.yml'
+  workflow_dispatch:
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Upload LibreOffice WASM assets to R2
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: |
+            r2 object put "${{ vars.R2_BUCKET_NAME }}/soffice.data.gz" --file=public/libreoffice-wasm/soffice.data.gz --remote
+            r2 object put "${{ vars.R2_BUCKET_NAME }}/soffice.wasm.gz" --file=public/libreoffice-wasm/soffice.wasm.gz --remote

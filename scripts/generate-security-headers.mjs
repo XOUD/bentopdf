@@ -81,7 +81,7 @@ export function buildSecurityHeaders(env = process.env) {
   ];
   const wasmOrigins = wasmUrls.map(originOf);
 
-  const tesseractOrigins = uniq([
+  const libreOfficeWasmOrigin = originOf(env.VITE_LIBREOFFICE_WASM_URL);\n\n  const tesseractOrigins = uniq([
     originOf(env.VITE_TESSERACT_WORKER_URL),
     originOf(env.VITE_TESSERACT_CORE_URL),
     originOf(env.VITE_TESSERACT_LANG_URL),
